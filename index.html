@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MindFlow AI — Multi-Agent Mind Mapping</title>
+    <style>
+        *{margin:0;padding:0;box-sizing:border-box}
+        :root{
+            --bg:#0a0e17;--card:#111827;--card2:#1a2236;--border:#1e293b;
+            --text:#e2e8f0;--text2:#64748b;--accent:#8b5cf6;--accent2:#3b82f6;
+            --green:#10b981;--red:#ef4444;--orange:#f59e0b;--cyan:#06b6d4;
+            --pink:#ec4899;--lime:#84cc16;--yellow:#eab308;
+            --node-cyan:#0e7490;--node-purple:#6d28d9;--node-green:#047857;
+            --node-pink:#be185d;--node-orange:#c2410c;--node-blue:#1d4ed8;
+        }
+        body{font-family:'Inter','Segoe UI',system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);height:100vh;overflow:hidden}
+
+        /* Header */
+        .header{background:var(--card);border-bottom:1px solid var(--border);padding:10px 20px;display:flex;align-items:center;justify-content:space-between;z-index:100;position:relative}
+        .logo{display:flex;align-items:center;gap:12px}
+        .logo-icon{width:36px;height:36px;background:linear-gradient(135deg,var(--accent),var(--cyan));border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:18px;color:#fff;font-weight:800}
+        .logo-text{font-size:16px;font-weight:700}
+        .logo-sub{font-size:10px;color:var(--text2)}
+        .header-center{display:flex;align-items:center;gap:8px}
+        .toolbar-btn{padding:6px 14px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--text);font-size:12px;cursor:pointer;font-family:inherit;display:flex;align-items:center;gap:6px;transition:.2s}
+        .toolbar-btn:hover{border-color:var(--accent);background:rgba(139,92,246,.08)}
+        .toolbar-btn.active{border-color:var(--accent);background:rgba(139,92,246,.15);color:var(--accent)}
+        .toolbar-sep{width:1px;height:24px;background:var(--border);margin:0 4px}
+        .header-right{display:flex;align-items:center;gap:12px}
+        .mimo-badge{padding:4px 10px;border-radius:6px;background:linear-gradient(135deg,var(--accent),var(--cyan));font-size:10px;font-weight:700;color:#fff;letter-spacing:.5px}
+        .agent-count{font-size:11px;color:var(--text2);display:flex;align-items:center;gap:6px}
+        .live-dot{width:7px;height:7px;border-radius:50%;background:var(--green);animation:pulse 2s infinite}
+
+        /* Layout */
+        .main{display:grid;grid-template-columns:1fr 300px;height:calc(100vh - 50px)}
+
+        /* Canvas */
+        .canvas-wrap{position:relative;overflow:hidden;background:var(--bg)}
+        .canvas-bg{position:absolute;inset:0;opacity:.4}
+        #mindmap{position:absolute;inset:0;cursor:grab}
+        #mindmap.dragging{cursor:grabbing}
+
+        /* Nodes */
+        .node{position:absolute;min-width:140px;max-width:240px;border-radius:12px;padding:12px 16px;cursor:pointer;transition:box-shadow .2s,transform .15s;user-select:none;z-index:2}
+        .node:hover{box-shadow:0 0 0 2px var(--accent),0 8px 25px rgba(0,0,0,.4);transform:scale(1.03)}
+        .node.selected{box-shadow:0 0 0 3px var(--accent),0 8px 30px rgba(139,92,246,.3)}
+        .node-label{font-size:13px;font-weight:600;line-height:1.4}
+        .node-meta{font-size:10px;margin-top:6px;opacity:.7;display:flex;align-items:center;gap:6px}
+        .node-agent{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:4px;font-size:9px;font-weight:700;background:rgba(255,255,255,.1)}
+        .node-children{font-size:10px;opacity:.6}
+
+        /* Node types */
+        .node-root{background:linear-gradient(135deg,var(--node-purple),#4c1d95);border:1px solid rgba(139,92,246,.4);min-width:180px}
+        .node-root .node-label{font-size:15px;font-weight:800}
+        .node-idea{background:linear-gradient(135deg,var(--node-cyan),#164e63);border:1px solid rgba(6,182,212,.3)}
+        .node-group{background:linear-gradient(135deg,var(--node-green),#064e3b);border:1px solid rgba(16,185,129,.3)}
+        .node-action{background:linear-gradient(135deg,var(--node-orange),#7c2d12);border:1px solid rgba(245,158,11,.3)}
+        .node-insight{background:linear-gradient(135deg,var(--node-pink),#831843);border:1px solid rgba(236,72,153,.3)}
+        .node-question{background:linear-gradient(135deg,var(--node-blue),#1e3a5f);border:1px solid rgba(59,130,246,.3)}
+
+        /* SVG Lines */
+        .connections{position:absolute;inset:0;z-index:1;pointer-events:none}
+        .connections path{fill:none;stroke-width:2;opacity:.6}
+        .conn-idea{stroke:var(--cyan)}.conn-group{stroke:var(--green)}.conn-action{stroke:var(--orange)}.conn-insight{stroke:var(--pink)}.conn-question{stroke:var(--accent2)}.conn-default{stroke:var(--accent)}
+
+        /* Agent Panel */
+        .agent-panel{background:var(--card);border-left:1px solid var(--border);padding:16px;overflow-y:auto}
+        .panel-title{font-size:11px;color:var(--text2);text-transform:uppercase;letter-spacing:1px;margin-bottom:14px;font-weight:600}
+
+        .agent-card{background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:10px;transition:.2s}
+        .agent-card:hover{border-color:var(--accent)}
+        .agent-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+        .agent-name{font-size:12px;font-weight:600;display:flex;align-items:center;gap:8px}
+        .agent-status{font-size:9px;padding:2px 8px;border-radius:4px;font-weight:700}
+        .status-active{background:rgba(16,185,129,.15);color:var(--green)}
+        .status-idle{background:rgba(100,116,139,.15);color:var(--text2)}
+        .status-busy{background:rgba(139,92,246,.15);color:var(--accent)}
+        .agent-desc{font-size:11px;color:var(--text2);line-height:1.4}
+        .agent-stats{display:flex;gap:12px;margin-top:8px;font-size:10px;color:var(--text2)}
+        .agent-stats span{display:flex;align-items:center;gap:4px}
+
+        /* Suggestion Panel */
+        .suggestion{background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:14px;margin-bottom:12px;cursor:pointer;transition:.2s}
+        .suggestion:hover{border-color:var(--accent);transform:translateY(-1px)}
+        .sug-label{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px;color:var(--accent)}
+        .sug-text{font-size:12px;font-weight:600;margin-bottom:4px}
+        .sug-from{font-size:10px;color:var(--text2)}
+
+        /* Stats Bar */
+        .stats-bar{background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:14px;margin-bottom:12px}
+        .stat-row{display:flex;justify-content:space-between;align-items:center;padding:6px 0;font-size:12px}
+        .stat-row:not(:last-child){border-bottom:1px solid rgba(30,41,59,.5)}
+        .stat-label{color:var(--text2)}.stat-val{font-weight:700}
+
+        /* Zoom Controls */
+        .zoom-controls{position:absolute;bottom:20px;left:20px;display:flex;gap:6px;z-index:10}
+        .zoom-btn{width:36px;height:36px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:.2s;font-family:inherit}
+        .zoom-btn:hover{border-color:var(--accent);background:var(--card2)}
+        .zoom-level{padding:0 12px;height:36px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text2);font-size:12px;display:flex;align-items:center;font-family:inherit}
+
+        /* Mini Map */
+        .minimap{position:absolute;bottom:20px;right:320px;width:180px;height:120px;background:var(--card);border:1px solid var(--border);border-radius:10px;overflow:hidden;z-index:10}
+        .minimap-content{position:relative;width:100%;height:100%}
+        .minimap-node{position:absolute;border-radius:2px;opacity:.6}
+        .minimap-viewport{position:absolute;border:1.5px solid var(--accent);border-radius:3px;background:rgba(139,92,246,.08)}
+
+        /* Keyboard hint */
+        .kb-hint{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);background:var(--card);border:1px solid var(--border);border-radius:8px;padding:6px 16px;font-size:11px;color:var(--text2);z-index:10;display:flex;gap:16px}
+        .kb-hint kbd{background:var(--card2);padding:2px 6px;border-radius:4px;font-size:10px;border:1px solid var(--border);font-family:inherit}
+
+        /* Context Menu */
+        .ctx-menu{position:absolute;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:6px;z-index:200;min-width:180px;box-shadow:0 10px 30px rgba(0,0,0,.5);display:none}
+        .ctx-item{padding:8px 12px;border-radius:6px;font-size:12px;cursor:pointer;display:flex;align-items:center;gap:10px;transition:.15s}
+        .ctx-item:hover{background:rgba(139,92,246,.1)}
+        .ctx-sep{height:1px;background:var(--border);margin:4px 0}
+        .ctx-shortcut{margin-left:auto;font-size:10px;color:var(--text2)}
+
+        /* Animations */
+        @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+        @keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+        @keyframes nodeAppear{from{opacity:0;transform:scale(.8)}to{opacity:1;transform:scale(1)}}
+        .node{animation:nodeAppear .3s ease-out both}
+        .agent-card,.suggestion{animation:fadeIn .4s ease-out both}
+        .agent-card:nth-child(2),.suggestion:nth-child(2){animation-delay:.08s}
+        .agent-card:nth-child(3),.suggestion:nth-child(3){animation-delay:.16s}
+        .agent-card:nth-child(4){animation-delay:.24s}
+        .agent-card:nth-child(5){animation-delay:.32s}
+
+        /* Responsive */
+        @media(max-width:1024px){.main{grid-template-columns:1fr}.agent-panel{display:none}.minimap{right:20px}}
+        @media(max-width:768px){.header-center{display:none}.zoom-controls{left:auto;right:20px}.kb-hint{display:none}}
+    </style>
+</head>
+<body>
+    <!-- Header -->
+    <header class="header">
+        <div class="logo">
+            <div class="logo-icon">◈</div>
+            <div>
+                <div class="logo-text">MindFlow AI</div>
+                <div class="logo-sub">Multi-Agent Mind Mapping</div>
+            </div>
+        </div>
+        <div class="header-center">
+            <button class="toolbar-btn active"><span>✦</span> Add Idea</button>
+            <button class="toolbar-btn"><span>◇</span> Add Group</button>
+            <button class="toolbar-btn"><span>→</span> Add Action</button>
+            <div class="toolbar-sep"></div>
+            <button class="toolbar-btn"><span>⚡</span> AI Expand</button>
+            <button class="toolbar-btn"><span>🔗</span> Auto Connect</button>
+            <div class="toolbar-sep"></div>
+            <button class="toolbar-btn"><span>⊞</span> Arrange</button>
+            <button class="toolbar-btn"><span>⊕</span> Zoom Fit</button>
+        </div>
+        <div class="header-right">
+            <div class="mimo-badge">MiMo V2.5</div>
+            <div class="agent-count"><div class="live-dot"></div>5 agents active</div>
+        </div>
+    </header>
+
+    <div class="main">
+        <!-- Canvas -->
+        <div class="canvas-wrap">
+            <div class="canvas-bg" id="canvasBg"></div>
+            <svg class="connections" id="connections"></svg>
+            <div id="mindmap">
+                <!-- Root -->
+                <div class="node node-root" style="left:50%;top:50%;transform:translate(-50%,-50%)" data-id="root" data-type="root">
+                    <div class="node-label">🚀 AI-Powered SaaS Launch</div>
+                    <div class="node-meta">
+                        <span class="node-agent" style="background:rgba(139,92,246,.2);color:var(--accent)">✦ Generator</span>
+                        <span class="node-children">12 ideas</span>
+                    </div>
+                </div>
+
+                <!-- Level 1: Main branches -->
+                <div class="node node-idea" style="left:18%;top:28%" data-id="mkt" data-type="idea" data-parent="root">
+                    <div class="node-label">📣 Marketing Strategy</div>
+                    <div class="node-meta">
+                        <span class="node-agent" style="background:rgba(6,182,212,.2);color:var(--cyan)">✦ Generator</span>
+                        <span class="node-children">4 sub</span>
+                    </div>
+                </div>
+
+                <div class="node node-idea" style="left:72%;top:22%" data-id="tech" data-type="idea" data-parent="root">
+                    <div class="node-label">⚙️ Tech Architecture</div>
+                    <div class="node-meta">
+                        <span class="node-agent" style="background:rgba(6,182,212,.2);color:var(--cyan)">✦ Generator</span>
+                        <span class="node-children">3 sub</span>
+                    </div>
+                </div>
+
+                <div class="node node-group" style="left:12%;top:62%" data-id="rev" data-type="group" data-parent="root">
+                    <div class="node-label">💰 Revenue Model</div>
+                    <div class="node-meta">
+                        <span class="node-agent" style="background:rgba(16,185,129,.2);color:var(--green)">◆ Organizer</span>
+                        <span class="node-children">3 sub</span>
+                    </div>
+                </div>
+
+                <div class="node node-action" style="left:75%;top:60%" data-id="launch" data-type="action" data-parent="root">
+                    <div class="node-label">🎯 Launch Plan</div>
+                    <div class="node-meta">
+                        <span class="node-agent" style="background:rgba(245,158,11,.2);color:var(--orange)">→ Connector</span>
+                        <span class="node-children">2 sub</span>
+                    </div>
+                </div>
+
+                <!-- Level 2: Marketing -->
+                <div class="node node-idea" style="left:5%;top:12%" data-id="seo" data-type="idea" data-parent="mkt">
+                    <div class="node-label">SEO + Content</div>
+                    <div class="node-meta">
+                        <span class="node-agent" style="background:rgba(6,182,212,.2);color:var(--cyan)">✦ Gen</span>
+                    </div>
+                </div>
+
+                <div class="node node-insight" style="left:5%;top:42%" data-id="influencer" data-type="insight" data-parent="mkt">
+                    <div class="node-label">Influencer Collabs</div>
+                    <div class="node-meta">
+                        <span class="node-agent" style="background:rgba(236,72,153,.2);color:var(--pink)">✧ Insight</span>
+                    </div>
+                </div>
+
+                <div class="node node-question" style="left:28%;top:10%" data-id="budget" data-type="question" data-parent="mkt">
+                    <div class="node-label">Budget Allocation?</div>
+                    <div class="node-meta">
+                        <span class="node-agent" style="background:rgba(59,130,246,.2);color:var(--accent2)">? Summarizer</span>
+                    </div>
+                </div>
+
+                <div class="node node-action" style="left:30%;top:44%" data-id="social" data-type="action" data-parent="mkt">
+                    <div class="node-label">Social Media Calendar</div>
+                    <div class="node-meta">
+                        <span class="node-agent" style="background:rgba(245,158,11,.2);color:var(--orange)">→ Conn</span>
+                    </div>
+                </div>
+
+                <!-- Level 2: Tech -->
+                <div class="node node-idea" style="left:82%;top:8%" data-id="microsvc" data-type="idea" data-parent="tech">
+                    <div class="node-label">Microservices</div>
+                    <div class="node-meta">
+                        <span class="node-agent" style="background:rgba(6,182,212,.2);color:var(--cyan)">✦ Gen</span>
+                    </div>
+                </div>
+
+                <div class="node node-group" style="left:88%;top:38%" data-id="db" data-type="group" data-parent="tech">
+                    <div class="node-label">Database Design</div>
+                    <div class="node-meta">
+                        <span class="node-agent" style="background:rgba(16,185,129,.2);color:var(--green)">◆ Org</span>
+                    </div>
+                </div>
+
+                <div class="node node-action" style="left:85%;top:42%" data-id="ci" data-type="action" data-parent="tech">
+                    <div class="node-label">CI/CD Pipeline</div>
+                    <div class="node-meta">
+                        <span class="node-agent" style="background:rgba(245,158,11,.2);color:var(--orange)">→ Conn</span>
+                    </div>
+                </div>
+
+                <!-- Level 2: Revenue -->
+                <div class="node node-group" style="left:2%;top:78%" data-id="subs" data-type="group" data-parent="rev">
+                    <div class="node-label">Subscription Tiers</div>
+                    <div class="node-meta">
+                        <span class="node-agent" style="background:rgba(16,185,129,.2);color:var(--green)">◆ Org</span>
+                    </div>
+                </div>
+
+                <div class="node node-insight" style="left:22%;top:80%" data-id="upsell" data-type="insight" data-parent="rev">
+                    <div class="node-label">Upsell Opportunities</div>
+                    <div class="node-meta">
+                        <span class="node-agent" style="background:rgba(236,72,153,.2);color:var(--pink)">✧ Insight</span>
+                    </div>
+                </div>
+
+                <div class="node node-question" style="left:18%;top:72%" data-id="pricing" data-type="question" data-parent="rev">
+                    <div class="node-label">Competitor Pricing?</div>
+                    <div class="node-meta">
+                        <span class="node-agent" style="background:rgba(59,130,246,.2);color:var(--accent2)">? Summ</span>
+                    </div>
+                </div>
+
+                <!-- Level 2: Launch -->
+                <div class="node node-action" style="left:78%;top:78%" data-id="beta" data-type="action" data-parent="launch">
+                    <div class="node-label">Beta Program</div>
+                    <div class="node-meta">
+                        <span class="node-agent" style="background:rgba(245,158,11,.2);color:var(--orange)">→ Conn</span>
+                    </div>
+                </div>
+
+                <div class="node node-insight" style="left:88%;top:76%" data-id="metrics" data-type="insight" data-parent="launch">
+                    <div class="node-label">Success Metrics</div>
+                    <div class="node-meta">
+                        <span class="node-agent" style="background:rgba(236,72,153,.2);color:var(--pink)">✧ Insight</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Zoom Controls -->
+            <div class="zoom-controls">
+                <button class="zoom-btn" onclick="zoomIn()">+</button>
+                <div class="zoom-level" id="zoomLevel">100%</div>
+                <button class="zoom-btn" onclick="zoomOut()">−</button>
+                <button class="zoom-btn" onclick="resetZoom()" style="font-size:12px">⊡</button>
+            </div>
+
+            <!-- Keyboard hints -->
+            <div class="kb-hint">
+                <span><kbd>Tab</kbd> Add child</span>
+                <span><kbd>Enter</kbd> Add sibling</span>
+                <span><kbd>Del</kbd> Delete</span>
+                <span><kbd>Space</kbd> AI expand</span>
+                <span><kbd>Drag</kbd> Pan canvas</span>
+            </div>
+        </div>
+
+        <!-- Agent Panel -->
+        <aside class="agent-panel">
+            <div class="panel-title">🤖 Agent Status</div>
+
+            <div class="agent-card">
+                <div class="agent-header">
+                    <div class="agent-name"><div class="dot" style="width:6px;height:6px;border-radius:50%;background:var(--cyan)"></div>Idea Generator</div>
+                    <span class="agent-status status-active">Active</span>
+                </div>
+                <div class="agent-desc">Expands topics into subtopics using MiMo V2.5 semantic understanding</div>
+                <div class="agent-stats">
+                    <span>✦ 18 ideas</span>
+                    <span>⚡ 2.1s avg</span>
+                </div>
+            </div>
+
+            <div class="agent-card">
+                <div class="agent-header">
+                    <div class="agent-name"><div class="dot" style="width:6px;height:6px;border-radius:50%;background:var(--green)"></div>Organizer</div>
+                    <span class="agent-status status-active">Active</span>
+                </div>
+                <div class="agent-desc">Groups related nodes, creates clusters, manages hierarchy</div>
+                <div class="agent-stats">
+                    <span>◇ 6 groups</span>
+                    <span>⚡ 1.8s avg</span>
+                </div>
+            </div>
+
+            <div class="agent-card">
+                <div class="agent-header">
+                    <div class="agent-name"><div class="dot" style="width:6px;height:6px;border-radius:50%;background:var(--orange)"></div>Connector</div>
+                    <span class="agent-status status-busy">Processing</span>
+                </div>
+                <div class="agent-desc">Finds relationships between unrelated nodes, suggests cross-links</div>
+                <div class="agent-stats">
+                    <span>🔗 12 links</span>
+                    <span>⚡ 3.4s avg</span>
+                </div>
+            </div>
+
+            <div class="agent-card">
+                <div class="agent-header">
+                    <div class="agent-name"><div class="dot" style="width:6px;height:6px;border-radius:50%;background:var(--pink)"></div>Insight Agent</div>
+                    <span class="agent-status status-active">Active</span>
+                </div>
+                <div class="agent-desc">Analyzes patterns, identifies gaps, suggests improvements</div>
+                <div class="agent-stats">
+                    <span>✧ 8 insights</span>
+                    <span>⚡ 4.2s avg</span>
+                </div>
+            </div>
+
+            <div class="agent-card">
+                <div class="agent-header">
+                    <div class="agent-name"><div class="dot" style="width:6px;height:6px;border-radius:50%;background:var(--accent2)"></div>Summarizer</div>
+                    <span class="agent-status status-idle">Idle</span>
+                </div>
+                <div class="agent-desc">Condenses complex branches into actionable summaries</div>
+                <div class="agent-stats">
+                    <span>📋 3 reports</span>
+                    <span>⚡ 2.8s avg</span>
+                </div>
+            </div>
+
+            <div class="panel-title" style="margin-top:20px">⚡ AI Suggestions</div>
+
+            <div class="suggestion">
+                <div class="sug-label">✦ Generator suggests</div>
+                <div class="sug-text">Add "User Onboarding Flow"</div>
+                <div class="sug-from">From: Marketing Strategy → 87% relevance</div>
+            </div>
+
+            <div class="suggestion">
+                <div class="sug-label">🔗 Connector suggests</div>
+                <div class="sug-text">Link "CI/CD" ↔ "Beta Program"</div>
+                <div class="sug-from">Cross-cluster relationship detected</div>
+            </div>
+
+            <div class="suggestion">
+                <div class="sug-label">✧ Insight suggests</div>
+                <div class="sug-text">Gap: No "Security" branch exists</div>
+                <div class="sug-from">Common topic missing for SaaS launch</div>
+            </div>
+
+            <div class="panel-title" style="margin-top:20px">📊 Map Stats</div>
+            <div class="stats-bar">
+                <div class="stat-row"><span class="stat-label">Total Nodes</span><span class="stat-val">17</span></div>
+                <div class="stat-row"><span class="stat-label">Connections</span><span class="stat-val">21</span></div>
+                <div class="stat-row"><span class="stat-label">Max Depth</span><span class="stat-val">3 levels</span></div>
+                <div class="stat-row"><span class="stat-label">Clusters</span><span class="stat-val">5 groups</span></div>
+                <div class="stat-row"><span class="stat-label">Agent Calls</span><span class="stat-val">34</span></div>
+                <div class="stat-row"><span class="stat-label">MiMo V2.5</span><span class="stat-val" style="color:var(--green)">Connected</span></div>
+            </div>
+        </aside>
+    </div>
+
+    <script>
+        // Connections SVG
+        const svg = document.getElementById('connections');
+        const mindmap = document.getElementById('mindmap');
+
+        function drawConnections() {
+            const nodes = document.querySelectorAll('.node');
+            const nodeMap = {};
+            nodes.forEach(n => { nodeMap[n.dataset.id] = n; });
+
+            let paths = '';
+            const connColors = {idea:'conn-idea',group:'conn-group',action:'conn-action',insight:'conn-insight',question:'conn-question'};
+
+            nodes.forEach(node => {
+                const parentId = node.dataset.parent;
+                if (!parentId || !nodeMap[parentId]) return;
+                const parent = nodeMap[parentId];
+                const type = node.dataset.type || 'idea';
+
+                const pr = parent.getBoundingClientRect();
+                const nr = node.getBoundingClientRect();
+                const cr = mindmap.getBoundingClientRect();
+
+                const x1 = pr.left - cr.left + pr.width/2;
+                const y1 = pr.top - cr.top + pr.height/2;
+                const x2 = nr.left - cr.left + nr.width/2;
+                const y2 = nr.top - cr.top + nr.height/2;
+
+                const mx = (x1+x2)/2;
+                const cp1x = mx, cp1y = y1;
+                const cp2x = mx, cp2y = y2;
+
+                paths += `<path class="${connColors[type]||'conn-default'}" d="M${x1},${y1} C${cp1x},${cp1y} ${cp2x},${cp2y} ${x2},${y2}"/>`;
+            });
+            svg.innerHTML = paths;
+        }
+
+        // Pan & Zoom
+        let scale = 1, panX = 0, panY = 0, isPanning = false, startX, startY;
+        const canvas = document.querySelector('.canvas-wrap');
+
+        function updateTransform() {
+            mindmap.style.transform = `translate(${panX}px,${panY}px) scale(${scale})`;
+            mindmap.style.transformOrigin = 'center center';
+            document.getElementById('zoomLevel').textContent = Math.round(scale*100)+'%';
+            drawConnections();
+        }
+
+        canvas.addEventListener('mousedown', e => {
+            if (e.target === canvas || e.target.closest('.canvas-bg')) {
+                isPanning = true;
+                startX = e.clientX - panX;
+                startY = e.clientY - panY;
+                mindmap.classList.add('dragging');
+            }
+        });
+        document.addEventListener('mousemove', e => {
+            if (!isPanning) return;
+            panX = e.clientX - startX;
+            panY = e.clientY - startY;
+            updateTransform();
+        });
+        document.addEventListener('mouseup', () => {
+            isPanning = false;
+            mindmap.classList.remove('dragging');
+        });
+
+        canvas.addEventListener('wheel', e => {
+            e.preventDefault();
+            const delta = e.deltaY > 0 ? -0.05 : 0.05;
+            scale = Math.max(0.3, Math.min(2, scale + delta));
+            updateTransform();
+        }, {passive:false});
+
+        function zoomIn() { scale = Math.min(2, scale+0.1); updateTransform(); }
+        function zoomOut() { scale = Math.max(0.3, scale-0.1); updateTransform(); }
+        function resetZoom() { scale=1; panX=0; panY=0; updateTransform(); }
+
+        // Node selection
+        document.querySelectorAll('.node').forEach(node => {
+            node.addEventListener('click', e => {
+                e.stopPropagation();
+                document.querySelectorAll('.node').forEach(n => n.classList.remove('selected'));
+                node.classList.add('selected');
+            });
+        });
+
+        canvas.addEventListener('click', e => {
+            if (e.target === canvas || e.target.closest('.canvas-bg')) {
+                document.querySelectorAll('.node').forEach(n => n.classList.remove('selected'));
+            }
+        });
+
+        // Initial draw
+        window.addEventListener('load', () => { setTimeout(drawConnections, 100); });
+        window.addEventListener('resize', drawConnections);
+
+        // Toolbar buttons
+        document.querySelectorAll('.toolbar-btn').forEach(btn => {
+            btn.addEventListener('click', function() {
+                document.querySelectorAll('.toolbar-btn').forEach(b => b.classList.remove('active'));
+                this.classList.add('active');
+            });
+        });
+    </script>
+</body>
+</html>
